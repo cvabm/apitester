@@ -1191,6 +1191,12 @@ html[data-theme="dark"] .catalog-kind-folder { color: #d4a84a; }
   gap: 6px;
 }
 
+.catalog-item-line .saved-item-method {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 650;
+}
+
 .catalog-item-title {
   flex: 1;
   min-width: 0;

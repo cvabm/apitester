@@ -7,8 +7,8 @@ ApiTester 是 Windows 上的 HTTP / WebSocket 接口管理与调试工具。下�
 1. 把 ZIP 解压到一个固定目录，不要直接在压缩包内运行。
 2. 运行 `ApiTester.exe`。需要 Windows 10/11 x64 和 Microsoft Edge WebView2 Runtime。
 3. 首次启动会先出现程序内提示，再点「选择文件夹」挑选数据目录。建议放在个人文档目录，不要放在程序包、源码仓库或 `build/bin` 内。
-4. 默认进入文档模式：创建项目、模块和接口，填写请求地址、Headers、鉴权和请求体。
-5. 为项目配置环境及 `BASE_URL`，切换到调试模式，选择环境后执行请求。
+4. 创建项目，再为项目配置环境及 `BASE_URL`。
+5. 在左侧点 + 新建接口，填写地址、请求头、鉴权和请求体后发送。HTTP 接口和 WebSocket 消息在同一个目录里，没有单独的文档模式。
 
 如果接口数据已在独立目录或独立 Git 仓库中，直接选择包含 `connection-profiles/` 和 `api-requests/` 的上层目录，不要选择这两个子目录，也不必先导入 JSON。程序和数据分别维护；程序下载包不会附带你的接口数据。
 
@@ -20,8 +20,9 @@ ApiTester 是 Windows 上的 HTTP / WebSocket 接口管理与调试工具。下�
 
 ## HTTP 与 WebSocket
 
-- HTTP/HTTPS：选择方法并发送。可控制是否跟随重定向；同一主机的 Cookie 在内存中保留，可以清除。
-- WebSocket：填写 `ws://` 或 `wss://` 地址，可设置 subprotocol，连接后发送文本消息；可启用自动重连。
+- HTTP/HTTPS：选择方法并发送。GET 和 HEAD 不发送请求体。可控制是否跟随重定向；同一主机的 Cookie 在内存中保留，可以清除。请求头里自己写了 Cookie 时，不再附带罐里的 Cookie。
+- WebSocket：填写 `ws://` 或 `wss://` 地址，可设置子协议，连接后发送文本消息；可启用自动重连。连接状态显示为中文。
+- 点「历史」查看已写入磁盘的会话。地址和发送仍留在顶栏。历史里不能清空磁盘日志；实时列表的「清空」只清这次打开后的缓冲，并会先确认。
 - Params、Headers、鉴权及请求体按接口配置；环境变量使用 `{{变量名}}`。
 - 可导入项目 JSON、Postman Collection、ApiZza 项目和 OpenAPI/Swagger（JSON/YAML），支持从本机文件或 URL 下载后导入，导出接口目录，查看请求记录和会话日志。URL 导入会用文档的实际下载地址补全相对或缺失的 `servers`，自签名证书会单独询问是否忽略。
 

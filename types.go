@@ -45,6 +45,8 @@ type Profile struct {
 	Requests []SavedRequest `json:"requests,omitempty"`
 	// Modules are named folders in the per-host catalog. Empty folders stay here.
 	Modules []string `json:"modules,omitempty"`
+	// ImportWarnings is returned to the UI after an import. It is not stored.
+	ImportWarnings []string `json:"importWarnings,omitempty"`
 }
 
 // SavedRequest is a named request bookmark on one host profile.

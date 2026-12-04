@@ -215,6 +215,7 @@ func (a *App) saveProfileFile(p Profile) error {
 	}
 	p.Modules = normalizeModules(mods)
 	p = finishProfileEnvs(p)
+	p.ImportWarnings = nil
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		return err

@@ -122,7 +122,7 @@ func TestSplitImportByHostApizzaKeepsPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := splitImportByHost(src)
+	got, _, err := splitImportByHost(src)
 	if err != nil {
 		t.Fatal(err)
 	}

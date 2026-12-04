@@ -281,6 +281,10 @@ func TestPostmanBodyAndAuthVariants(t *testing.T) {
 	if upload.Name != "POST /" {
 		t.Fatalf("empty url name=%q", upload.Name)
 	}
+	joined := strings.Join(p.ImportWarnings, "\n")
+	if !strings.Contains(joined, "formdata") || !strings.Contains(joined, "文件字段") {
+		t.Fatalf("warnings=%#v", p.ImportWarnings)
+	}
 	q := p.Requests[2]
 	if q.URL != "https://api.example.com/v1/ping?q=ok" || q.Name != "GET /v1/ping" || q.BodyType != "none" {
 		t.Fatalf("built url=%q name=%q type=%q", q.URL, q.Name, q.BodyType)

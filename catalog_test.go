@@ -179,7 +179,7 @@ func TestSplitImportByHostUsesFileHost(t *testing.T) {
 			{ID: "n2", Name: "GET /rel", Title: "相对", Module: "用户", Method: "GET", URL: "/rel"},
 		},
 	}
-	got, err := splitImportByHost(src)
+	got, _, err := splitImportByHost(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestSplitImportByHostSplitsAndSkipsCurrent(t *testing.T) {
 			{ID: "c", Name: "GET /c", Title: "C", Method: "GET", URL: "https://a.example/c"},
 		},
 	}
-	got, err := splitImportByHost(src)
+	got, _, err := splitImportByHost(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestSplitImportByHostPostmanBaseURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := splitImportByHost(src)
+	got, _, err := splitImportByHost(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,11 +236,29 @@ func TestSplitImportByHostPostmanBaseURL(t *testing.T) {
 }
 
 func TestSplitImportByHostNeedsURL(t *testing.T) {
-	_, err := splitImportByHost(Profile{
+	_, _, err := splitImportByHost(Profile{
 		Requests: []SavedRequest{{Name: "GET /x", Title: "X", URL: "{{baseUrl}}/x"}},
 	})
 	if err == nil {
 		t.Fatal("expected missing host")
+	}
+}
+
+func TestSplitImportByHostReportsSkipped(t *testing.T) {
+	got, notes, err := splitImportByHost(Profile{
+		Requests: []SavedRequest{
+			{Name: "GET /a", Title: "有主机", Method: "GET", URL: "https://a.example/a"},
+			{Name: "GET /x", Title: "没主机", URL: "/x"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || len(got[0].Requests) != 1 {
+		t.Fatalf("kept=%#v", got)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "没主机") {
+		t.Fatalf("notes=%#v", notes)
 	}
 }
 

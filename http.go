@@ -73,6 +73,15 @@ func httpDoerFor(base *http.Client, noFollow bool) *http.Client {
 	return &clone
 }
 
+func headerHasCookie(headers map[string]string) bool {
+	for k, v := range headers {
+		if strings.EqualFold(k, "Cookie") && strings.TrimSpace(v) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func snapshotJarCookies(headers map[string]string, jar http.CookieJar, rawURL string) {
 	if jar == nil || headers == nil {
 		return

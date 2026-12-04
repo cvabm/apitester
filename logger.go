@@ -142,9 +142,9 @@ func (l *sessionLogger) Path() string {
 	return l.path
 }
 
-func (l *sessionLogger) WriteMsg(m Msg) {
+func (l *sessionLogger) WriteMsg(m Msg) error {
 	if l == nil {
-		return
+		return nil
 	}
 	row := map[string]any{
 		"v":       1,
@@ -167,14 +167,14 @@ func (l *sessionLogger) WriteMsg(m Msg) {
 	if m.WS != nil {
 		row["ws"] = m.WS
 	}
-	_ = l.write(row)
+	return l.write(row)
 }
 
-func (l *sessionLogger) WriteSys(event, detail string) {
+func (l *sessionLogger) WriteSys(event, detail string) error {
 	if l == nil {
-		return
+		return nil
 	}
-	_ = l.write(map[string]any{
+	return l.write(map[string]any{
 		"v":       1,
 		"kind":    "sys",
 		"ts":      beijingNow(),
@@ -249,7 +249,7 @@ func (l *sessionLogger) Close() {
 	if l == nil {
 		return
 	}
-	l.WriteSys("session_end", "")
+	_ = l.WriteSys("session_end", "")
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.file != nil {

@@ -341,10 +341,10 @@ func savedRequestKind(r SavedRequest) string {
 		return r.Kind
 	}
 	switch urlSchemeOf(r.URL) {
-	case "http", "https":
-		return "http"
-	default:
+	case "ws", "wss":
 		return "ws"
+	default:
+		return "http"
 	}
 }
 
@@ -438,7 +438,20 @@ func mergeProjectCatalogs(dst, src Profile) Profile {
 	return dst
 }
 
-func splitImportByHost(src Profile) ([]Profile, error) {
+func importRequestLabel(r SavedRequest) string {
+	if label := strings.TrimSpace(r.Title); label != "" {
+		return label
+	}
+	if label := strings.TrimSpace(r.Name); label != "" {
+		return label
+	}
+	if label := strings.TrimSpace(r.URL); label != "" {
+		return label
+	}
+	return "未命名接口"
+}
+
+func splitImportByHost(src Profile) ([]Profile, []string, error) {
 	vars := importVarMap(src)
 	fallback := fileHostFromProfile(src)
 	if fallback == "" {
@@ -447,12 +460,13 @@ func splitImportByHost(src Profile) ([]Profile, error) {
 	if strings.TrimSpace(src.Project) != "" {
 		p, err := projectImportProfile(src, fallback)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return []Profile{p}, nil
+		return []Profile{p}, nil, nil
 	}
 	groups := map[string][]SavedRequest{}
 	hostURL := map[string]string{}
+	var skipped []string
 	order := make([]string, 0, 4)
 	add := func(host string, r SavedRequest) {
 		if _, ok := groups[host]; !ok {
@@ -468,6 +482,7 @@ func splitImportByHost(src Profile) ([]Profile, error) {
 			host = fallback
 		}
 		if host == "" {
+			skipped = append(skipped, fmt.Sprintf("已跳过「%s」：没有主机，也没有 baseUrl", importRequestLabel(r)))
 			continue
 		}
 		if importHostFromURL(r.URL) == "" {
@@ -480,7 +495,7 @@ func splitImportByHost(src Profile) ([]Profile, error) {
 	}
 	if len(order) == 0 {
 		if fallback == "" {
-			return nil, fmt.Errorf("无法从文件判断主机（需要完整 URL 或 baseUrl）")
+			return nil, skipped, fmt.Errorf("无法从文件判断主机（需要完整 URL 或 baseUrl）")
 		}
 		order = []string{fallback}
 		groups[fallback] = nil
@@ -513,7 +528,7 @@ func splitImportByHost(src Profile) ([]Profile, error) {
 			ActiveEnv:    active,
 		})
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 func pickPrimaryImport(list []Profile) Profile {
@@ -749,10 +764,30 @@ func (a *App) applyImportedSource(raw []byte, sourceURL string) (*Profile, error
 	return a.applyImportedProfiles([]Profile{src})
 }
 
+func dedupeWarnings(in []string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(in))
+	for _, item := range in {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if _, ok := seen[item]; ok {
+			continue
+		}
+		seen[item] = struct{}{}
+		out = append(out, item)
+	}
+	return out
+}
+
 func (a *App) applyImportedProfiles(list []Profile) (*Profile, error) {
+	var warnings []string
 	var buckets []Profile
 	for _, src := range list {
-		parts, err := splitImportByHost(src)
+		warnings = append(warnings, src.ImportWarnings...)
+		parts, notes, err := splitImportByHost(src)
+		warnings = append(warnings, notes...)
 		if err != nil {
 			return nil, err
 		}
@@ -781,5 +816,6 @@ func (a *App) applyImportedProfiles(list []Profile) (*Profile, error) {
 			primary = got
 		}
 	}
+	primary.ImportWarnings = dedupeWarnings(warnings)
 	return &primary, nil
 }

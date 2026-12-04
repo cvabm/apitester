@@ -550,8 +550,8 @@ async function reloadAfterDataDirectoryChange(path) {
     const paths = await GetPaths();
     setDataPathDisplay(paths?.base || path || '');
     if (el.footer && paths?.base) {
-      el.footer.textContent = `requests: ${paths.requests}   ·   servers: ${paths.servers}`;
-      el.footer.title = `根目录: ${paths.base}`;
+      el.footer.textContent = `日志目录：${paths.requests}   ·   项目目录：${paths.servers}`;
+      el.footer.title = `根目录：${paths.base}`;
     }
   } catch (_) {}
 }
@@ -578,7 +578,14 @@ function setState(status) {
   }
   const s = (status?.state || 'idle').toLowerCase();
   const kind = (status?.kind || '').toLowerCase();
-  let label = s;
+  const stateLabels = {
+    idle: '空闲',
+    connecting: '连接中',
+    open: '已连接',
+    reconnecting: '重连中',
+    closed: '已断开',
+  };
+  let label = stateLabels[s] || s;
   if (s === 'open' && kind === 'http') {
     const sch = urlScheme(status?.url);
     label = sch === 'https' ? 'https' : 'http';
@@ -586,8 +593,7 @@ function setState(status) {
   if (!httpDebugOn) {
     el.state.textContent = label;
     el.state.className = 'state ' + s;
-    const http = kind === 'http' || HTTP_SCHEMES.has(urlScheme(status?.url)) || isHTTPMode();
-    el.state.classList.toggle('hidden', http);
+    el.state.classList.remove('hidden');
   }
   el.btnToggle.textContent = s === 'open' || s === 'connecting' || s === 'reconnecting' ? '断开' : '连接';
   el.btnToggle.classList.toggle('on', s === 'open' || s === 'connecting' || s === 'reconnecting');
@@ -614,7 +620,7 @@ function httpBadge(kind, text) {
   // The badge belongs to the request line, which both transports have, so it is
   // shown whenever that line is. Hiding it in WS would leave the row's right end
   // empty and the connection state unreadable.
-  el.state.classList.toggle('hidden', historyMode);
+  el.state.classList.remove('hidden');
 }
 
 function resetHTTPResponse() {
@@ -768,7 +774,7 @@ function currentMsgPool() {
 }
 
 function liveListTitleBase() {
-  return isHTTPMode() ? '记录' : '消息';
+  return isDefinitionHTTPMode() ? '记录' : '消息';
 }
 
 function setLiveListTitle(shown, total, kw) {
@@ -973,6 +979,7 @@ function setHistoryMode(on, label = '') {
   el.app?.classList.toggle('history', on);
   el.histBanner.classList.toggle('hidden', !on);
   applyWorkMode();
+  el.btnClear?.classList.toggle('hidden', on);
   if (on) {
     el.listTitle.textContent = '历史消息';
     el.histLabel.textContent = label || '历史模式';
@@ -1080,15 +1087,16 @@ function activeEnvironmentScheme() {
 }
 
 function isDefinitionHTTPMode() {
-  if (!isDocMode()) return isHTTPMode();
-  // The selected environment decides the transport. A previously selected
-  // HTTP item must not keep HTTP controls visible after switching to WS/WSS.
+  // The open catalog item decides the editor. The address bar and the
+  // environment only decide when nothing is open, so a blank address does not
+  // hide HTTP APIs, and opening a WebSocket message cannot rewrite it as HTTP.
+  const selected = currentSavedRequest();
+  if (activeSavedId && selected) return isHTTPSaved(selected);
+  const scheme = currentScheme();
+  if (scheme) return HTTP_SCHEMES.has(scheme);
   const environmentScheme = activeEnvironmentScheme();
   if (environmentScheme) return HTTP_SCHEMES.has(environmentScheme);
-  const selected = currentSavedRequest();
-  if (selected) return isHTTPSaved(selected);
-  const scheme = currentScheme();
-  return scheme ? HTTP_SCHEMES.has(scheme) : true;
+  return true;
 }
 
 function eventProfileName(v) {
@@ -1152,13 +1160,11 @@ function withoutSessionReset(fn) {
 }
 
 function applyTransportFromURL() {
-  let scheme = activeEnvironmentScheme() || currentScheme();
-  if (isDocMode()) {
-    const selected = currentSavedRequest();
-    if (!activeEnvironmentScheme()) {
-      scheme = selected ? (isHTTPSaved(selected) ? 'http' : 'ws') : (scheme || 'http');
-    }
+  if (activeSavedId && currentSavedRequest()) {
+    applyTransportUI(isDefinitionHTTPMode() ? 'http' : 'ws');
+    return;
   }
+  const scheme = currentScheme() || activeEnvironmentScheme() || 'http';
   if (ALL_SCHEMES.has(scheme)) applyTransportUI(scheme);
   else applyWorkMode();
 }
@@ -1374,11 +1380,37 @@ function parkHost() {
   return el.reqPane || el.app?.querySelector('.bar') || null;
 }
 
+function windowBar() {
+  return el.app?.querySelector('.bar') || null;
+}
+
+// History hides the request pane. The address, method, send and status have to
+// be back on the window bar first, or they disappear with the pane.
+function parkRequestControls() {
+  const bar = windowBar();
+  if (!bar) return;
+  const anchor = (el.barMenuWrap && el.barMenuWrap.parentElement === bar)
+    ? el.barMenuWrap
+    : (el.btnHistory?.parentElement === bar ? el.btnHistory : null);
+  for (const node of [el.method, el.urlWrap, el.protocol, el.reconnectWrap, el.redirectWrap, el.tlsWrap, el.btnToggle, el.btnSendTop, el.btnSend, el.btnRecord, el.state]) {
+    moveInto(node, bar, anchor);
+  }
+}
+
 function placeRequestBar() {
   const host = el.reqBar;
   if (!host || historyMode) {
+    parkRequestControls();
+    const http = isDefinitionHTTPMode();
     el.reqBar?.classList.add('hidden');
-    el.btnSendTop?.classList.add('hidden');
+    el.btnSendTop?.classList.toggle('hidden', !http);
+    el.btnSend?.classList.toggle('hidden', http);
+    el.btnToggle?.classList.toggle('hidden', http);
+    el.method?.classList.toggle('hidden', !http);
+    el.protocol?.classList.toggle('hidden', http);
+    el.reconnectWrap?.classList.toggle('hidden', http);
+    el.redirectWrap?.classList.toggle('hidden', !http);
+    el.state?.classList.remove('hidden');
     return;
   }
   const http = isDefinitionHTTPMode();
@@ -2248,6 +2280,8 @@ function resolvedOpts() {
 }
 
 function resolvedBody() {
+  // GET and HEAD hide the body editor. The text left in it must not go out.
+  if (isDefinitionHTTPMode() && methodOmitsBody(el.method?.value)) return '';
   return expandVars(currentBody(), currentVarMap());
 }
 
@@ -3244,14 +3278,27 @@ function activeEnvironmentURL() {
 }
 
 function runtimeURLForSavedRequest(requestURL) {
-  const definition = storedRequestDefinitionURL(requestURL);
+  const raw = String(requestURL || '').trim();
+  // A WebSocket address belongs to that message. BASE_URL is only the HTTP prefix.
+  if (['ws', 'wss'].includes(urlScheme(raw))) return raw;
+  const definition = storedRequestDefinitionURL(raw);
   const environmentURL = activeEnvironmentURL();
-  return environmentURL ? requestURLForEnvironment(definition, environmentURL) : String(requestURL || '').trim();
+  if (environmentURL && HTTP_SCHEMES.has(urlScheme(environmentURL))) {
+    return requestURLForEnvironment(definition, environmentURL);
+  }
+  return raw;
 }
 
 function applyConnectionURL(url, previousEnvironmentURL = lastHostVarURL) {
   const raw = String(url || '').trim();
   if (!connectionURLReady(raw)) return false;
+  // An HTTP environment must not replace the address of the open WebSocket
+  // message, and a WebSocket environment must not replace an HTTP request.
+  const selected = currentSavedRequest();
+  if (selected && isHTTPSaved(selected) !== HTTP_SCHEMES.has(urlScheme(raw))) {
+    lastHostVarURL = raw;
+    return false;
+  }
   const nextHost = profileNameFromURL(raw);
   const nextURL = isDefinitionHTTPMode()
     ? environmentURLWithRequestPath(raw, currentURL(), previousEnvironmentURL)
@@ -3455,11 +3502,7 @@ async function applyProfile(p, keepHint) {
   else {
     activeSavedId = '';
     let nextId = p.requests.some((r) => r.id === previousSavedId) ? previousSavedId : '';
-    if (!nextId) nextId = isHTTPMode() ? matchSavedId() : matchSavedWSId();
-    if (!nextId) {
-      const sameTransport = p.requests.find((r) => isHTTPMode() ? isHTTPSaved(r) : isWSSaved(r));
-      nextId = sameTransport?.id || p.requests[0]?.id || '';
-    }
+    if (!nextId) nextId = p.requests[0]?.id || '';
     setActiveSavedId(nextId);
     const selected = currentSavedRequest();
     if (selected) {
@@ -4824,18 +4867,16 @@ function currentProfileRequests() {
   return Array.isArray(p?.requests) ? p.requests : [];
 }
 
-function isHTTPSaved(r) {
-  if (!r) return false;
-  if (r.kind === 'ws') return false;
-  if (r.kind === 'http') return true;
-  return HTTP_SCHEMES.has(urlScheme(r.url));
-}
-
 function isWSSaved(r) {
   if (!r) return false;
   if (r.kind === 'http') return false;
   if (r.kind === 'ws') return true;
-  return !HTTP_SCHEMES.has(urlScheme(r.url));
+  const scheme = urlScheme(r.url);
+  return scheme === 'ws' || scheme === 'wss';
+}
+
+function isHTTPSaved(r) {
+  return Boolean(r) && !isWSSaved(r);
 }
 
 function currentHTTPRequests() {
@@ -4847,19 +4888,8 @@ function currentWSMessages() {
 }
 
 function alignActiveRequestToEnvironment() {
-  const selected = currentSavedRequest();
-  const http = isDefinitionHTTPMode();
-  if (selected && isHTTPSaved(selected) === http) return;
-
-  const next = (http ? currentHTTPRequests() : currentWSMessages())[0] || null;
-  activeSavedId = next?.id || '';
-  if (next) {
-    if (http) applySavedRequest(next);
-    else applySavedWSMessage(next);
-  }
-  setActiveSavedId(activeSavedId);
-  loadReqMeta(next);
-  renderCatalog();
+  // Switching environments changes the HTTP BASE_URL. It does not pick another
+  // catalog item, and it does not turn the project into HTTP-only or WS-only.
 }
 
 function scalarMessageName(v) {
@@ -5217,7 +5247,7 @@ function bindPaneSplitters() {
 }
 
 function catalogRequests() {
-  return isDefinitionHTTPMode() ? currentHTTPRequests() : currentWSMessages();
+  return currentProfileRequests();
 }
 
 function requestModuleName(r) {
@@ -5920,13 +5950,10 @@ function requestMenuItems(id) {
 
 function folderMenuItems(module) {
   const items = [];
-  if (isDefinitionHTTPMode()) {
-    // The label says what the click covers, because a folder that has children
-    // runs those too and that is worth knowing before it starts.
-    const under = module ? currentModules().filter((path) => path !== module && moduleIsInside(path, module)) : [];
-    items.push({ act: 'group-run', label: under.length ? '跑这个目录（含子目录）' : '跑这个目录' });
-  }
-  items.push({ act: 'group-add', label: '在此新建接口' });
+  const under = module ? currentModules().filter((path) => path !== module && moduleIsInside(path, module)) : [];
+  items.push({ act: 'group-run', label: under.length ? '跑这个目录（含子目录）' : '跑这个目录' });
+  items.push({ act: 'group-add', label: '在此新建 HTTP 接口' });
+  items.push({ act: 'group-add-ws', label: '在此新建 WebSocket' });
   items.push({ act: 'group-paste-curl', label: '粘贴 cURL 到这里…' });
   if (module) {
     items.push({ act: 'group-add-module', label: '新建子目录…' });
@@ -5950,7 +5977,8 @@ function folderContextMenu(module, host) {
 
 function blankContextMenu(host) {
   const items = [
-    { act: 'blank-add', label: '新建接口' },
+    { act: 'blank-add', label: '新建 HTTP 接口' },
+    { act: 'blank-add-ws', label: '新建 WebSocket' },
     { act: 'blank-module', label: '新建目录…' },
     { act: 'sep', label: '' },
     { act: 'blank-paste-curl', label: '粘贴 cURL…' },
@@ -6127,7 +6155,11 @@ async function runGroupContextAct(act, module) {
     return;
   }
   if (act === 'group-add') {
-    await addCatalogRequest(name);
+    await addCatalogRequest(name, 'http');
+    return;
+  }
+  if (act === 'group-add-ws') {
+    await addCatalogRequest(name, 'ws');
     return;
   }
   if (act === 'group-add-module') {
@@ -6158,7 +6190,11 @@ async function runBlankContextAct(act, host) {
     }
   }
   if (act === 'blank-add') {
-    await addCatalogRequest('');
+    await addCatalogRequest('', 'http');
+    return;
+  }
+  if (act === 'blank-add-ws') {
+    await addCatalogRequest('', 'ws');
     return;
   }
   if (act === 'blank-module') {
@@ -6253,7 +6289,8 @@ function runMenuAct(act) {
     return;
   }
   if (key === 'add') {
-    if (act === 'add-new') addCatalogRequest('');
+    if (act === 'add-http') addCatalogRequest('', 'http');
+    else if (act === 'add-ws') addCatalogRequest('', 'ws');
     else if (act === 'add-module') addCatalogModule();
     else if (act === 'add-paste-curl') importCurlFromClipboard('');
     else if (act === 'add-import-file') importCatalog();
@@ -6314,9 +6351,7 @@ function renderCatalogGroups(all) {
   if (!all.length && !hasFolders) {
     const empty = document.createElement('div');
     empty.className = 'catalog-empty';
-    empty.textContent = isDefinitionHTTPMode()
-      ? '点 + 新建接口或目录，或发送后自动收录。也可右键列表。'
-      : '点 + 新建发送，或发送后按 cmd 收录。右键列表可新建目录。';
+    empty.textContent = '点 + 新建接口或目录。HTTP 和 WebSocket 都列在这里。也可右键列表。';
     el.catalogList.appendChild(empty);
     return;
   }
@@ -6418,6 +6453,11 @@ function makeCatalogItem(r, kw, host) {
   main.className = 'catalog-item-main';
   const line = document.createElement('div');
   line.className = 'catalog-item-line';
+  const httpItem = isHTTPSaved(r);
+  const method = document.createElement('span');
+  method.className = 'saved-item-method ' + (httpItem ? String(r.method || 'GET').toLowerCase() : 'ws');
+  method.textContent = httpItem ? String(r.method || 'GET').toUpperCase() : 'WS';
+  line.appendChild(method);
   const head = document.createElement('span');
   head.className = 'catalog-item-title';
   fillHighlighted(head, catalogItemLabel(r), kw);
@@ -7026,7 +7066,7 @@ function blankWSRequest(id, moduleName) {
     module: clipModulePath(moduleName),
     updatedAt: Date.now(),
     kind: 'ws',
-    url: '',
+    url: ['ws', 'wss'].includes(urlScheme(currentURL())) ? currentURL() : '',
     protocol: el.protocol?.value?.trim() || '',
     body: '',
   };
@@ -7042,32 +7082,30 @@ function wsNameFromEditor(prev) {
 function syncActiveRequestSnapshot() {
   const req = currentSavedRequest();
   if (!req) return;
-  const next = isDefinitionHTTPMode()
-    ? snapshotCurrentRequest(currentRequestKey() || req.name || 'GET /', req.id)
-    : snapshotWSMessage(wsNameFromEditor(req), req.id);
+  // Kind stays with the saved item. The address bar may show the other
+  // transport's environment, and that must not convert this row.
+  const next = isWSSaved(req)
+    ? snapshotWSMessage(wsNameFromEditor(req), req.id)
+    : snapshotCurrentRequest(currentRequestKey() || req.name || 'GET /', req.id);
   Object.assign(req, next);
 }
 
-async function addCatalogRequest(moduleName) {
-  if (!activeEnvironmentURL()) {
+async function addCatalogRequest(moduleName, kind = 'http') {
+  const ws = kind === 'ws';
+  if (!ws && !activeEnvironmentURL()) {
     openUrlModal({ createRequest: true, moduleName });
     return;
   }
-  const selected = currentSavedRequest();
-  if (selected && isHTTPSaved(selected) === isDefinitionHTTPMode()) {
-    syncActiveRequestSnapshot();
-  } else {
-    activeSavedId = '';
-  }
+  if (currentSavedRequest()) syncActiveRequestSnapshot();
   const p = ensureCurrentProfile();
   if (!p) return;
   const module = clipModulePath(moduleName);
   if (module) rememberModule(module);
   const id = newRequestId();
-  const req = isDefinitionHTTPMode() ? blankHTTPRequest(id, module) : blankWSRequest(id, module);
+  const req = ws ? blankWSRequest(id, module) : blankHTTPRequest(id, module);
   p.requests = (p.requests || []).concat(req);
-  if (isDefinitionHTTPMode()) applySavedRequest(req);
-  else applySavedWSMessage(req);
+  if (ws) applySavedWSMessage(req);
+  else applySavedRequest(req);
   setActiveSavedId(id);
   renderCatalog();
   await persistProfile();
@@ -7319,8 +7357,7 @@ function restoreRequestFromHint(hint) {
 
 function setActiveSavedId(id) {
   if (id !== undefined) activeSavedId = id || '';
-  const reqs = isDefinitionHTTPMode() ? currentHTTPRequests() : currentWSMessages();
-  if (activeSavedId && !reqs.some((r) => r.id === activeSavedId)) activeSavedId = '';
+  if (activeSavedId && !currentProfileRequests().some((r) => r.id === activeSavedId)) activeSavedId = '';
   if (isDocMode()) renderDocPane();
   return activeSavedId;
 }
@@ -7404,7 +7441,9 @@ function snapshotWSMessage(name, id, extra) {
     module: currentReqModule() || prev?.module || '',
     updatedAt: Date.now(),
     kind: 'ws',
-    url: '',
+    url: ['ws', 'wss'].includes(urlScheme(currentURL()))
+      ? currentURL()
+      : (['ws', 'wss'].includes(urlScheme(prev?.url)) ? prev.url : ''),
     protocol: el.protocol?.value?.trim() || '',
     body: extra?.body !== undefined ? extra.body : (el.payload?.value || ''),
     example: extra?.example !== undefined ? extra.example : currentExample(prev),
@@ -7440,7 +7479,7 @@ function applySavedRequest(req) {
   loadBodyFromProfile(req);
   if (el.httpExample) el.httpExample.value = req.example || '';
   paintHTTPExample();
-  withoutSessionReset(() => applyTransportFromURL());
+  withoutSessionReset(() => applyTransportUI('http'));
   syncParamsFromURL();
   renderRequestEditor();
   loadReqMeta(req);
@@ -7448,11 +7487,21 @@ function applySavedRequest(req) {
   return true;
 }
 
+function wsConnectionURL() {
+  const active = activeEnvironmentURL();
+  if (['ws', 'wss'].includes(urlScheme(active))) return active;
+  for (const env of environments) {
+    const candidate = envConnectionURL(env);
+    if (['ws', 'wss'].includes(urlScheme(candidate))) return candidate;
+  }
+  return '';
+}
+
 function applySavedWSMessage(req) {
   if (!req || !el.payload) return false;
-  const environmentURL = activeEnvironmentURL();
-  const raw = environmentURL || (['ws', 'wss'].includes(urlScheme(req.url)) ? req.url : '');
-  const lock = activeEnvironmentURL() || profileNameFromURL(raw) || activeProfileName || '';
+  const own = ['ws', 'wss'].includes(urlScheme(req.url)) ? req.url : '';
+  const raw = own || wsConnectionURL();
+  const lock = raw || activeProfileName || '';
   if (raw) setURL(raw, lock);
   else setURL('');
   if (el.protocol) el.protocol.value = req.protocol || '';
@@ -7461,7 +7510,7 @@ function applySavedWSMessage(req) {
   recordDraft.in = req.example || '';
   if (el.payloadIn) el.payloadIn.value = req.example || '';
   loadReqMeta(req);
-  withoutSessionReset(() => applyTransportFromURL());
+  withoutSessionReset(() => applyTransportUI('ws'));
   return true;
 }
 
@@ -7694,7 +7743,16 @@ function openExportMenu(anchor) {
   ]);
 }
 
+async function confirmExport() {
+  return askConfirm({
+    title: '导出含明文密钥',
+    message: '导出的 JSON 含环境变量、Token 和密码，是明文。分享前请先擦掉。',
+    okText: '继续导出',
+  });
+}
+
 async function exportCatalog() {
+  if (!await confirmExport()) return;
   await persistProfile();
   const p = currentProfile();
   if (!p) return;
@@ -7707,6 +7765,7 @@ async function exportCatalog() {
 }
 
 async function exportAllCatalogs() {
+  if (!await confirmExport()) return;
   if (currentProfile()) await persistProfile();
   try {
     const ok = await ExportAllCatalogs();
@@ -7718,7 +7777,8 @@ async function exportAllCatalogs() {
 
 function openAddMenu(anchor) {
   openCatalogMenu(anchor || el.btnCatalogAdd, 'add', [
-    { act: 'add-new', label: '新建接口' },
+    { act: 'add-http', label: '新建 HTTP 接口' },
+    { act: 'add-ws', label: '新建 WebSocket' },
     { act: 'add-module', label: '新建目录…' },
     { act: 'sep', label: '' },
     { act: 'add-paste-curl', label: '粘贴 cURL…' },
@@ -7732,7 +7792,10 @@ function importSummary(p) {
   const n = Array.isArray(p?.requests) ? p.requests.length : 0;
   const hosts = (profiles || []).length;
   const head = name ? `已导入 ${name}` : '已导入';
-  return n ? `${head}\n本次接口 ${n} 个，本机共 ${hosts} 个主机` : head;
+  const lines = [n ? `${head}\n本次接口 ${n} 个，本机共 ${hosts} 个主机` : head];
+  const notes = Array.isArray(p?.importWarnings) ? p.importWarnings.filter(Boolean) : [];
+  if (notes.length) lines.push(notes.join('\n'));
+  return lines.join('\n');
 }
 
 async function finishImport(merged) {
@@ -7740,7 +7803,8 @@ async function finishImport(merged) {
   if (!merged) return false;
   await applyImportedCatalog(merged);
   flashCatalogTitle(merged.name ? `已导入 ${merged.name}` : '已导入');
-  showToast(importSummary(merged));
+  const notes = Array.isArray(merged?.importWarnings) ? merged.importWarnings.length : 0;
+  showToast(importSummary(merged), { error: notes > 0, ms: notes > 0 ? 12000 : 0 });
   return true;
 }
 
@@ -8014,24 +8078,38 @@ async function sendMsg() {
   if (!requireURL()) return;
   const rawURL = currentURL();
   const opts = resolvedOpts();
-  // Activate the host the request will actually reach, which for a
-  // root-relative path is the resolved URL, not the bare path in the field.
-  await activateCurrent(opts.url);
-  // Judge the transport from the resolved URL: a root-relative path takes its
-  // scheme from the active environment, not from the bare path text.
-  const http = HTTP_SCHEMES.has(urlScheme(opts.url)) ||
-    (isRootRelativePath(rawURL) && HTTP_SCHEMES.has(activeEnvironmentScheme()));
+  // The open catalog item decides the transport. A WebSocket row must not be
+  // sent as HTTP just because the environment address is https.
+  const saved = activeSavedId ? currentSavedRequest() : null;
+  const http = saved
+    ? isHTTPSaved(saved)
+    : (HTTP_SCHEMES.has(urlScheme(opts.url)) ||
+      (isRootRelativePath(rawURL) && HTTP_SCHEMES.has(activeEnvironmentScheme())));
   const text = http ? resolvedBody() : expandVars(el.payload.value.trim(), currentVarMap());
   if (!http && !text) return;
+  if (!http && !['ws', 'wss'].includes(urlScheme(opts.url))) {
+    showToast('这条是 WebSocket 消息，地址需要 ws:// 或 wss://', { error: true });
+    return;
+  }
   const sendingTabId = tab?.id || '';
-  // The request is built from the fields as they are now, so the tab is stamped
-  // with them before the call: a switch to another tab while it is out must not
-  // change what this tab is said to hold.
+  // Lock before any await. A second click while the host is still being
+  // activated would otherwise pass the inFlight check and send twice.
   if (tab) {
     tab.fields = captureTabFields();
     Object.assign(tab, tabLabelFields(tab.fields));
   }
   setBusy(true);
+  // Activate the host the request will actually reach, which for a
+  // root-relative path is the resolved URL, not the bare path in the field.
+  try {
+    await activateCurrent(opts.url);
+  } catch (e) {
+    const done = findTab(tabs, sendingTabId);
+    if (done) done.inFlight = false;
+    if (!sendingTabId || sendingTabId === activeTabId) setBusy(false);
+    setDetailEmpty(String(e));
+    return;
+  }
   if (http && httpDebugLayout()) markHTTPSending();
   if (!http && reqTopOn()) markWSSending();
   try {
@@ -8540,9 +8618,9 @@ async function init() {
     syncAuthFields();
     persistDefinitionNow();
   });
-  el.authToken?.addEventListener('change', persistDefinitionNow);
-  el.authUser?.addEventListener('change', persistDefinitionNow);
-  el.authPass?.addEventListener('change', persistDefinitionNow);
+  el.authToken?.addEventListener('input', scheduleDefinitionPersist);
+  el.authUser?.addEventListener('input', scheduleDefinitionPersist);
+  el.authPass?.addEventListener('input', scheduleDefinitionPersist);
   for (const radio of document.querySelectorAll('input[name="bodyType"]')) {
     radio.addEventListener('change', () => {
       applyBodyTypeUI();
@@ -8593,10 +8671,13 @@ async function init() {
     }
   });
   el.btnClear.addEventListener('click', async () => {
-    if (historyMode) {
-      clearListUI();
-      return;
-    }
+    if (historyMode) return;
+    const ok = await askConfirm({
+      title: '清空当前列表',
+      message: '只清空这次打开后的会话列表。磁盘上的历史日志还在，可从「历史」再打开。',
+      okText: '清空',
+    });
+    if (!ok) return;
     await ClearMessages();
     allLiveMsgs = [];
     clearListUI();
@@ -8891,6 +8972,9 @@ async function init() {
     if (!isCurrentProfileEvent(s?.profile)) return;
     setState(s);
   });
+  EventsOn('log-error', (msg) => {
+    showToast(String(msg || '会话日志没有写入'), { error: true, ms: 8000 });
+  });
 
   if (!profiles.length) {
     try {
@@ -8899,7 +8983,7 @@ async function init() {
   }
 
   const paths = await GetPaths();
-  el.footer.textContent = `requests: ${paths.requests}   ·   servers: ${paths.servers}`;
+  el.footer.textContent = `日志目录：${paths.requests}   ·   项目目录：${paths.servers}`;
 
   // One tab to start with, filled from whatever the loaders put in the fields,
   // so the bar is never empty and the first request has somewhere to land.
@@ -8912,5 +8996,5 @@ async function init() {
 }
 
 init().catch((e) => {
-  setDetailEmpty('init failed: ' + e);
+  setDetailEmpty('启动失败: ' + e);
 });

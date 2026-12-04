@@ -164,6 +164,7 @@ export namespace main {
 	    insecureSkipVerify?: boolean;
 	    requests?: SavedRequest[];
 	    modules?: string[];
+	    importWarnings?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Profile(source);
@@ -194,6 +195,7 @@ export namespace main {
 	        this.insecureSkipVerify = source["insecureSkipVerify"];
 	        this.requests = this.convertValues(source["requests"], SavedRequest);
 	        this.modules = source["modules"];
+	        this.importWarnings = source["importWarnings"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

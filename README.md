@@ -15,13 +15,11 @@
 
 ## 主要功能
 
-- 文档模式：按项目和模块维护 HTTP 接口或 WebSocket 消息，无需先创建环境。
-- 调试模式：选择环境后执行已保存的接口；环境只提供 `BASE_URL` 地址前缀和变量值。
-- HTTP 调试对齐 CyberAPI 工作台：左目录、中请求、右本次响应（状态码 / 耗时 / 大小 + 响应体 / 响应头）；顶栏控件与以前一样直接显示。WebSocket 调试仍用消息列表和底部发送框。
-- 支持 `http`、`https`、`ws`、`wss`，以及 Params、Headers、Auth、Body、重定向和 WebSocket subprotocol。
+- 一个工作区：左边是接口目录，中间是正在编辑的请求，右边是这次的响应。HTTP 接口和 WebSocket 消息列在同一目录里，用方法标记区分。
+- 环境提供 `BASE_URL` 和变量。请求地址、方法、重定向、忽略证书和发送在请求行上；查看历史时这些控件回到窗口顶栏。
+- 支持 `http`、`https`、`ws`、`wss`，以及 Params、Headers、Auth、Body、重定向和 WebSocket 子协议。
 - 项目、环境和接口分层保存；每个环境只属于一个项目，同项目数据保存在一个 JSON 文件中。
-- 支持接口目录导入导出、请求记录、会话日志和历史搜索。
-- 每次启动默认进入文档模式。
+- 支持接口目录导入导出、请求记录、会话日志和历史搜索。导入时对不上的 Postman 鉴权、formdata 和缺少主机的条目会在结果里说明。导出的 JSON 含明文 Token 和密码。
 - 可导入 Postman Collection、ApiZza 项目和 OpenAPI/Swagger（JSON/YAML），支持从文件或 URL 导入，支持 Cookie 管理及 curl 导出。
 - HTTPS/WSS 默认校验证书，自签名测试需显式启用“忽略证书错误（不安全）”。
 

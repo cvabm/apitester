@@ -19,7 +19,7 @@
             <span>变量</span>
             <span id="envEditName" class="env-edit-name"></span>
           </div>
-          <div class="vars-hint">BASE_URL 固定，对应请求地址。其它名字写 Token，在 URL / 头 / 体里用 {{Token}}</div>
+          <div class="vars-hint">BASE_URL 只补 HTTP 地址。WebSocket 各自用自己的 ws:// 地址。其它名字写 Token，在 URL / 头 / 体里用 {{Token}}</div>
           <div id="varRows" class="kv-list"></div>
         </div>
       </div>
@@ -39,14 +39,14 @@
                  placeholder="http(s)://host/path 或 ws(s)://host/path"/>
         </div>
       </div>
-      <input id="protocol" class="input proto" type="text" spellcheck="false" placeholder="subprotocol"/>
+      <input id="protocol" class="input proto" type="text" spellcheck="false" placeholder="子协议"/>
       <label id="reconnectWrap" class="check"><input id="reconnect" type="checkbox" checked/> 重连</label>
       <label id="redirectWrap" class="check hidden"><input id="followRedirects" type="checkbox" checked/> 重定向</label>
       <label id="tlsWrap" class="check hidden" title="仅供可信测试环境使用；启用后 HTTPS/WSS 不校验服务器身份"><input id="insecureSkipVerify" type="checkbox"/> 忽略证书错误（不安全）</label>
       <button id="btnToggle" class="btn primary" type="button">连接</button>
       <button id="btnSendTop" class="btn primary hidden" type="button">发送</button>
       <button id="btnRecord" class="btn ghost" type="button" title="保存到左侧接口，不发送">记录</button>
-      <div id="state" class="state idle">idle</div>
+      <div id="state" class="state idle">空闲</div>
       <div id="barMenuWrap" class="bar-menu-wrap hidden">
         <button id="btnBarMenu" class="btn ghost bar-btn btn-icon bar-menu-btn" type="button" title="项目" aria-label="更多" aria-haspopup="menu" aria-expanded="false">⋯</button>
         <div id="barMenu" class="bar-menu hidden" role="menu" aria-hidden="true">
@@ -149,9 +149,9 @@
                   <option value="bearer">Bearer</option>
                   <option value="basic">Basic</option>
                 </select>
-                <input id="authToken" class="input hidden" type="text" spellcheck="false" placeholder="Token"/>
-                <input id="authUser" class="input hidden" type="text" spellcheck="false" placeholder="Username"/>
-                <input id="authPass" class="input hidden" type="password" placeholder="Password"/>
+                <input id="authToken" class="input hidden" type="text" spellcheck="false" placeholder="令牌"/>
+                <input id="authUser" class="input hidden" type="text" spellcheck="false" placeholder="用户名"/>
+                <input id="authPass" class="input hidden" type="password" placeholder="密码"/>
               </div>
             </div>
             <div id="tabBody" class="req-panel">

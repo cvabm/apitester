@@ -176,7 +176,7 @@ func collectPostmanItems(items []postmanItem, folder []string, p *Profile, inher
 			collectPostmanItems(it.Item, next, p, auth)
 			continue
 		}
-		req, ok := savedRequestFromPostman(it)
+		req, notes, ok := savedRequestFromPostman(it)
 		if !ok {
 			continue
 		}
@@ -184,7 +184,16 @@ func collectPostmanItems(items []postmanItem, folder []string, p *Profile, inher
 			typ, token, user, pass := postmanAuthFields(auth)
 			if typ != "none" {
 				req.AuthType, req.AuthToken, req.AuthUser, req.AuthPass = typ, token, user, pass
+			} else if kind := unsupportedPostmanAuth(auth); kind != "" {
+				label := strings.TrimSpace(it.Name)
+				if label == "" {
+					label = "未命名接口"
+				}
+				notes = append(notes, fmt.Sprintf("「%s」的鉴权 %s 未导入，已按无鉴权处理", label, kind))
 			}
+		}
+		for _, note := range notes {
+			appendImportWarning(p, note)
 		}
 		req.Module = joinPostmanFolder(folder)
 		req.ID = ""
@@ -214,16 +223,63 @@ func joinPostmanFolder(parts []string) string {
 	return strings.Join(out, moduleSep)
 }
 
-func savedRequestFromPostman(it postmanItem) (SavedRequest, bool) {
+func appendImportWarning(p *Profile, note string) {
+	note = strings.TrimSpace(note)
+	if p == nil || note == "" {
+		return
+	}
+	for _, existing := range p.ImportWarnings {
+		if existing == note {
+			return
+		}
+	}
+	p.ImportWarnings = append(p.ImportWarnings, note)
+}
+
+func unsupportedPostmanAuth(a *postmanAuth) string {
+	if a == nil || postmanAuthIsNone(a) {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(a.Type)) {
+	case "bearer", "basic":
+		return ""
+	default:
+		return strings.TrimSpace(a.Type)
+	}
+}
+
+func postmanBodyNotes(name string, body *postmanBody) []string {
+	if body == nil || !strings.EqualFold(strings.TrimSpace(body.Mode), "formdata") {
+		return nil
+	}
+	label := strings.TrimSpace(name)
+	if label == "" {
+		label = "未命名接口"
+	}
+	notes := []string{fmt.Sprintf("「%s」的 formdata 按普通表单导入，不会以 multipart 发送", label)}
+	files := 0
+	for _, row := range body.Formdata {
+		if strings.EqualFold(strings.TrimSpace(row.Type), "file") {
+			files++
+		}
+	}
+	if files > 0 {
+		notes = append(notes, fmt.Sprintf("「%s」有 %d 个文件字段未导入", label, files))
+	}
+	return notes
+}
+
+func savedRequestFromPostman(it postmanItem) (SavedRequest, []string, bool) {
 	raw := bytes.TrimSpace(it.Request)
 	if len(raw) == 0 || string(raw) == "null" {
-		return SavedRequest{}, false
+		return SavedRequest{}, nil, false
 	}
 	req := SavedRequest{Kind: "http", AuthType: "none", BodyType: "none"}
+	var notes []string
 	if raw[0] == '"' {
 		var url string
 		if json.Unmarshal(raw, &url) != nil || strings.TrimSpace(url) == "" {
-			return SavedRequest{}, false
+			return SavedRequest{}, nil, false
 		}
 		req.Method = "GET"
 		req.URL = strings.TrimSpace(url)
@@ -231,8 +287,9 @@ func savedRequestFromPostman(it postmanItem) (SavedRequest, bool) {
 	} else {
 		var pr postmanRequest
 		if json.Unmarshal(raw, &pr) != nil {
-			return SavedRequest{}, false
+			return SavedRequest{}, nil, false
 		}
+		notes = postmanBodyNotes(it.Name, pr.Body)
 		req.Method = strings.ToUpper(strings.TrimSpace(pr.Method))
 		if req.Method == "" {
 			req.Method = "GET"
@@ -251,7 +308,7 @@ func savedRequestFromPostman(it postmanItem) (SavedRequest, bool) {
 	if req.Title == "" {
 		req.Title = req.Name
 	}
-	return req, true
+	return req, notes, true
 }
 
 func requestNameFromURL(method, rawURL string) string {

@@ -268,6 +268,57 @@ func TestCookieJarReusesSetCookie(t *testing.T) {
 	}
 }
 
+func TestGETDropsRequestBody(t *testing.T) {
+	var method, got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method = r.Method
+		b, _ := io.ReadAll(r.Body)
+		got = string(b)
+	}))
+	t.Cleanup(srv.Close)
+	c := newWSClient(NewApp())
+	ex, err := c.doHTTP(ConnectOptions{URL: srv.URL + "/", Method: "GET"}, newHTTPDoer(), `{"a":1}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodGet || got != "" || ex.ReqBody != "" {
+		t.Fatalf("method=%s body=%q logged=%q", method, got, ex.ReqBody)
+	}
+}
+
+func TestManualCookieIsNotMergedWithJar(t *testing.T) {
+	var second string
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		if n == 1 {
+			http.SetCookie(w, &http.Cookie{Name: "sid", Value: "abc"})
+			return
+		}
+		second = r.Header.Get("Cookie")
+	}))
+	t.Cleanup(srv.Close)
+	c := newWSClient(NewApp())
+	doer := newHTTPDoer()
+	if _, err := c.doHTTP(ConnectOptions{URL: srv.URL + "/", Method: "GET"}, doer, ""); err != nil {
+		t.Fatal(err)
+	}
+	ex, err := c.doHTTP(ConnectOptions{
+		URL:     srv.URL + "/",
+		Method:  "GET",
+		Headers: map[string]string{"Cookie": "theme=dark"},
+	}, doer, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second != "theme=dark" {
+		t.Fatalf("wire cookie = %q", second)
+	}
+	if ex.ReqHeaders["Cookie"] != "theme=dark" {
+		t.Fatalf("logged cookie = %#v", ex.ReqHeaders)
+	}
+}
+
 func TestHTTPRedirectFollowToggle(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/go", func(w http.ResponseWriter, r *http.Request) {

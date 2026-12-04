@@ -35,6 +35,7 @@ type wsClient struct {
 	errMsg   string
 	session  string
 	logger   *sessionLogger
+	logNoted time.Time
 	msgs     []Msg
 	dropped  int
 	nextID   atomic.Int64
@@ -314,8 +315,17 @@ func (c *wsClient) doHTTP(opts ConnectOptions, doer *http.Client, body string) (
 
 	c.pushEx("out", formatHTTPOut(method, opts.URL, reqBody), ex)
 	start := time.Now()
-	doer = clientWithRedirectLog(doer, &ex.Redirects)
-	resp, err := doer.Do(req)
+	// A Cookie header the user wrote is the whole cookie line. Leaving the jar
+	// on the client would append the stored cookies as well.
+	wire := doer
+	manualCookie := headerHasCookie(opts.Headers)
+	if manualCookie && doer.Jar != nil {
+		clone := *doer
+		clone.Jar = nil
+		wire = &clone
+	}
+	wire = clientWithRedirectLog(wire, &ex.Redirects)
+	resp, err := wire.Do(req)
 	ex.TimeMs = time.Since(start).Milliseconds()
 	if err != nil {
 		ex.Error = err.Error()
@@ -323,6 +333,9 @@ func (c *wsClient) doHTTP(opts ConnectOptions, doer *http.Client, body string) (
 		return ex, nil
 	}
 	defer resp.Body.Close()
+	if manualCookie && doer.Jar != nil && resp.Request != nil && resp.Request.URL != nil {
+		doer.Jar.SetCookies(resp.Request.URL, resp.Cookies())
+	}
 
 	raw, n, truncated, err := readHTTPBody(resp.Body)
 	ex.Status = resp.Status
@@ -681,16 +694,34 @@ func (c *wsClient) emitMsg(m Msg) {
 		c.emitStatus()
 	}
 
+	var logErr error
 	if logger != nil {
 		if m.Dir == "sys" {
-			logger.WriteSys("note", m.Text)
+			logErr = logger.WriteSys("note", m.Text)
 		} else {
-			logger.WriteMsg(m)
+			logErr = logger.WriteMsg(m)
 		}
+	}
+	if logErr != nil {
+		c.noteLogWrite(logErr)
 	}
 	if c.app.ctx != nil {
 		runtime.EventsEmit(c.app.ctx, "message", m)
 	}
+}
+
+func (c *wsClient) noteLogWrite(err error) {
+	if err == nil || c.app == nil || c.app.ctx == nil {
+		return
+	}
+	c.mu.Lock()
+	if !c.logNoted.IsZero() && time.Since(c.logNoted) < 5*time.Second {
+		c.mu.Unlock()
+		return
+	}
+	c.logNoted = time.Now()
+	c.mu.Unlock()
+	runtime.EventsEmit(c.app.ctx, "log-error", "会话日志没有写入："+err.Error())
 }
 
 func (c *wsClient) emitStatus() {
